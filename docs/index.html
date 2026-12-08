@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金叉均线 · HistGB 三任务模型</title><link rel="stylesheet" href="theme.css"><style>#years{height:350px}h1{font-size:clamp(26px,4vw,44px)}article{padding:14px}tr.primary{background:#e4f4ed;font-weight:600}</style></head>
+<body><main><header><strong>量化研究 · 历史评估</strong><a href="https://github.com/zhangqingyue127/golden-cross-histgb">GitHub ↗</a></header>
+<h1>金叉均线 · HistGB 三任务模型</h1><p>基于原项目 S6 评估表。比较不同入选比例下的净收益率与胜率，并按目标查看 2019–2026 年样本外 AUC。</p><label>入选比例 <select id="scope"><option value="20.0">前 20%</option><option value="10.0">前 10%</option></select></label><h2>比较模型的平均与中位净收益率</h2><article><div id="chart"></div></article>
+<article id="summary"></article><h2>逐年样本外 AUC</h2><label>预测目标 <select id="target"></select></label><article><div id="years"></div></article><article id="yearTable"></article></main>
+<script src="echarts.min.js"></script><script src="data.js"></script><script src="panel.js"></script></body></html>
