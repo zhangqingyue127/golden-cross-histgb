@@ -1,7 +1,420 @@
-<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>金叉均线 · HistGB 三任务模型</title><link rel="stylesheet" href="theme.css"><style>#years{height:350px}h1{font-size:clamp(26px,4vw,44px)}article{padding:14px}tr.primary{background:#e4f4ed;font-weight:600}</style></head>
-<body><main><header><strong>量化研究 · 历史评估</strong><a href="https://github.com/zhangqingyue127/golden-cross-histgb">GitHub ↗</a></header>
-<h1>金叉均线 · HistGB 三任务模型</h1><p>基于原项目 S6 评估表。比较不同入选比例下的净收益率与胜率，并按目标查看 2019–2026 年样本外 AUC。</p><label>入选比例 <select id="scope"><option value="20.0">前 20%</option><option value="10.0">前 10%</option></select></label><h2>比较模型的平均与中位净收益率</h2><article><div id="chart"></div></article>
-<article id="summary"></article><h2>逐年样本外 AUC</h2><label>预测目标 <select id="target"></select></label><article><div id="years"></div></article><article id="yearTable"></article></main>
-<script src="echarts.min.js"></script><script src="data.js"></script><script src="panel.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MA3 / MA11 模型信号监控</title>
+  <script src="data.js"></script><script src="echarts.min.js"></script>
+  <style>
+    :root{--bg:#f3f6f9;--panel:#fff;--line:#d9e1e8;--text:#17212b;--muted:#6f7e8c;--red:#e53935;--green:#16a36a;--ma3:#b7791f;--ma11:#3978d6;--gold:#d59a13;--blue:#3978d6}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px "Microsoft YaHei",sans-serif}
+    .wrap{max-width:1720px;margin:auto;padding:16px}
+    .panel,.head,.card{background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px rgba(20,35,50,.05)}
+    .head{padding:16px 19px;display:flex;justify-content:space-between;align-items:center}
+    .title{font-size:23px;font-weight:760}.sub{color:var(--muted);margin-top:4px}.status{color:var(--green)}
+    button,select{height:37px;border:1px solid #cdd7df;border-radius:7px;background:#fff;color:var(--text);padding:0 11px;cursor:pointer}
+    button.active{border-color:#315f9a;background:#eaf2fc;color:#1d5799;font-weight:700}
+    .cards{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin:10px 0}
+    .card{padding:12px}.card span{font-size:12px;color:var(--muted)}.card b{display:block;font-size:21px;margin-top:4px}
+    .layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:10px}
+    .side{padding:10px}.side-head{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:8px}.side-head b{font-size:15px;margin-right:auto}.side-head select{padding:0 7px}
+    .side-note{font-size:12px;color:var(--muted);margin:0 0 8px}
+    .stock-list{height:650px;overflow:auto;display:grid;grid-template-columns:repeat(2,1fr);align-content:start;gap:5px}
+    .stock{height:54px;padding:4px 7px;text-align:left;font:600 12px Consolas,monospace}
+    .stock small{display:block;margin-top:3px;color:var(--muted);font:11px "Microsoft YaHei",sans-serif}
+    .stock.active{background:#e8f1fc;border-color:#3978d6;color:#245f9f}
+    .chart-panel{padding:8px}.chart-head{height:43px;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 12px;border-bottom:1px solid #edf0f3}
+    .model-dd{position:relative}.chart{height:635px;background:#fff}
+    .model-btn{display:flex;align-items:center;gap:7px;height:37px;padding:0 11px;border:1px solid #cdd7df;border-radius:7px;background:#fff;cursor:pointer;font:inherit;color:var(--text)}
+    .model-btn:hover{border-color:#9fb3c2}
+    .model-btn .caret{color:var(--muted);font-size:11px;margin-left:2px}
+    .model-btn .dd-dot{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+    .model-menu{position:absolute;right:0;top:43px;min-width:240px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(20,35,50,.14);padding:6px;z-index:40;display:none}
+    .model-menu.open{display:block}
+    .model-menu label{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:6px;cursor:pointer;font-size:13px}
+    .model-menu label:hover{background:#f3f6f9}
+    .model-menu input{margin:0}
+    .swatch{width:13px;height:13px;border-radius:3px;flex:0 0 auto}
+    .legend{display:flex;gap:17px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px;align-items:center}
+    .legend .lsw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle;margin-right:3px}
+    .notice{margin-top:9px;padding:10px 13px;color:#67551f;background:#fff9e8;border:1px solid #ead9a3;border-radius:8px}
+    .cmp-row{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.55}
+    .cmp-row .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+    .cmp-row b{min-width:30px;text-align:left;font-weight:700;font-size:12px}
+    .chips{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle}
+    .chip{font-size:10px;line-height:1.45;padding:0 4px;border-radius:4px;color:#fff;font-weight:700}
+    @media(max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}.stock-list{height:260px;grid-template-columns:repeat(5,1fr)}}
+  @media(max-width:760px){.wrap{padding:10px;min-width:0}.layout,main,.panel,.card,.chart-panel,.head>*{min-width:0}.layout{grid-template-columns:minmax(0,1fr)}.stock-list{grid-template-columns:repeat(2,minmax(0,1fr));height:124px}.head,.chart-head,.side-head{flex-wrap:wrap;gap:8px}.model-menu{left:0;right:auto;max-width:78vw}.title{font-size:20px}.chart{height:420px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card b{font-size:19px}}</style>
+</head>
+<body><div class="wrap">
+  <div class="head">
+    <div><div class="title">MA3 / MA11 模型信号监控</div><div class="sub">Solution5 · 8 月 6 日界面回放｜年度统计覆盖有完整 10 日收益的入选记录，2026 年仅含部分月份。下方为抽样信号与归档日 K。</div></div>
+    <div><span id="status" class="status">● 初始化</span></div>
+  </div>
+  <div class="cards">
+    <div class="card"><span>模型入选</span><b id="v1">—</b></div>
+    <div class="card"><span>胜率</span><b id="v2">—</b></div>
+    <div class="card"><span>平均10日净收益</span><b id="v3">—</b></div>
+    <div class="card"><span>中位10日净收益</span><b id="v4">—</b></div>
+    <div class="card"><span>历史年份</span><b id="v5">2026</b></div>
+  </div>
+  <div class="layout">
+    <aside class="panel side">
+      <div class="side-head"><b>高质量金叉股票</b><select id="year"><option>2026</option><option>2025</option></select><select id="stockLimit"><option value="50">最近50</option><option value="100" selected>最近100</option><option value="0">全部</option></select></div>
+      <div id="stockSummary" class="side-note">加载模型筛选结果…</div>
+      <div id="stockList" class="stock-list"></div>
+    </aside>
+    <main>
+      <div class="panel chart-panel">
+        <div class="chart-head">
+          <b id="chartTitle">请选择股票</b>
+          <div class="model-dd">
+            <button id="modelToggle" class="model-btn" type="button"><span class="dd-dot" style="background:#d59a13"></span><span id="modelLabel">Solution5 · Top10%</span><span class="caret">▾</span></button>
+            <div id="modelMenu" class="model-menu"></div>
+          </div>
+        </div>
+        <div id="chart" class="chart"></div>
+        <div class="legend">
+          <span style="color:var(--ma3)">━ MA3</span>
+          <span style="color:var(--ma11)">━ MA11</span>
+          <span id="qualityLegend"></span>
+          <span style="color:var(--red)">▼ 死叉</span>
+          <span id="selected">—</span>
+        </div>
+      </div>
+      <div id="notice" class="notice">右上角可单选或多选方案；多选时在同一张K线上半透明叠加各方案高质量金叉，悬停查看哪些方案命中。</div>
+    </main>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (x,n=2) => x == null ? '—' : Number(x).toFixed(n);
+const rpct = (x,n=2) => x == null ? '—' : (x*100).toFixed(n) + '%';
+function hexRgb(hex){
+  const h = hex.replace('#','');
+  const v = h.length===3 ? h.split('').map(c=>c+c).join('') : h;
+  const n = parseInt(v,16);
+  return `${(n>>16)&255},${(n>>8)&255},${n&255}`;
+}
+// Selectable solutions: id, label, short tag, marker color, marker shape.
+const SOLUTIONS = [
+  {id:'solution5',label:'Solution5 · Top10%',short:'S5',color:'#d59a13',shape:'pin'},
+  {id:'solution5_top20',label:'Solution5 · Top20%',short:'S20',color:'#d59a13',shape:'pin'},
+  {id:'solution7',label:'Solution7 · MA3/11形态',short:'S7',color:'#5b8f52',shape:'pin'},
+  {id:'solution8',label:'Solution8 · 快速死叉',short:'S8',color:'#278a86',shape:'pin'},
+  {id:'solution14',label:'Solution14 · RS≤0弱股',short:'S14',color:'#a8469b',shape:'pin'},
+
+];
+const SOL = id => SOLUTIONS.find(s=>s.id===id);
+let selectedModels=['solution5'],currentCode='',candidateStocks=[],chart=null,chartAbort=null,chartToken=0,metricToken=0,candidateToken=0;
+const isCompare = () => selectedModels.length>1;
+const primary = () => selectedModels[0];
+const modelsQ = () => selectedModels.join(',');
+
+function disposeChart(){
+  if(chart){
+    chart.clear();
+    echarts.dispose(chart);
+    chart=null;
+  }
+  const old=$('chart'),fresh=old.cloneNode(false);
+  fresh.removeAttribute('_echarts_instance_');
+  old.replaceWith(fresh);
+}
+function createChart(){
+  disposeChart();
+  chart=echarts.init($('chart'),null,{renderer:'svg'});
+  return chart;
+}
+function renderStocks(){
+  const limit=Number($('stockLimit').value);
+  const stocks=limit?candidateStocks.slice(0,limit):candidateStocks;
+  $('stockList').innerHTML=stocks.map(x=>{
+    const chips=[...x.solutions].map(m=>`<span class="chip" style="background:${SOL(m).color}">${SOL(m).short}</span>`).join('');
+    return `<button class="stock ${x.stock_code===currentCode?'active':''}" data-stock="${x.stock_code}">${x.stock_code}<small>近120日 ${x.recent_selection_count}次 · 样本内${x.selection_count}次 · 最近${x.latest_signal_date.slice(5)}<span class="chips">${chips}</span></small></button>`;
+  }).join('');
+  document.querySelectorAll('[data-stock]').forEach(b=>b.onclick=()=>selectStock(b.dataset.stock));
+  $('stockSummary').textContent=`当前所选方案 ${$('year').value}年样本中共 ${candidateStocks.length} 只；显示 ${stocks.length} 只，按命中方案数、近120日入选、最近信号排序`;
+}
+function selectStock(code){
+  currentCode=code;
+  document.querySelectorAll('[data-stock]').forEach(b=>b.classList.toggle('active',b.dataset.stock===code));
+  loadChart();
+}
+async function fetchJson(url){
+ if(url.includes('/universe'))return {count:Object.keys(archive.charts).length};
+ if(url.includes('/chart?'))return archive.charts[currentCode];
+ const events=[];
+ for(const [stock_code,c] of Object.entries(archive.charts))for(const s of c.signals){
+ if(!s.date.startsWith($('year').value)||s.type!=='golden_cross')continue;
+ const solutions=selectedModels.filter(m=>s.qualities?.[m]?.high_quality);
+ if(solutions.length)events.push({stock_code,solutions,signal_date:s.date,histgb_score:Math.max(...solutions.map(m=>s.qualities[m].score))});
+ }
+ return {events,annual_by_model:archive.annual};
+}
+async function loadCandidates(selectFirst=false,preserveCurrent=false){
+  const token=++candidateToken,y=$('year').value;
+  const h=await fetchJson(`/api/history?year=${y}&models=${modelsQ()}`);
+  if(token!==candidateToken)return;
+  const latestEventDate=h.events.reduce(
+    (latest,event)=>event.signal_date>latest?event.signal_date:latest,'');
+  const recentCutoff=new Date(`${latestEventDate}T00:00:00`);
+  recentCutoff.setDate(recentCutoff.getDate()-120);
+  const byStock=new Map();
+  for(const event of h.events){
+    const isRecent=new Date(`${event.signal_date}T00:00:00`)>=recentCutoff;
+    const sols=event.solutions||[];
+    const old=byStock.get(event.stock_code);
+    if(!old){
+      byStock.set(event.stock_code,{
+        stock_code:event.stock_code,
+        selection_count:1,
+        recent_selection_count:isRecent?1:0,
+        latest_signal_date:event.signal_date,
+        latest_score:event.histgb_score,
+        solutions:new Set(sols),
+      });
+    }else{
+      old.selection_count+=1;
+      if(isRecent)old.recent_selection_count+=1;
+      if(event.signal_date>old.latest_signal_date){
+        old.latest_signal_date=event.signal_date;
+        old.latest_score=event.histgb_score;
+      }
+      sols.forEach(m=>old.solutions.add(m));
+    }
+  }
+  candidateStocks=[...byStock.values()].sort((a,b)=>
+    b.solutions.size-a.solutions.size||
+    b.recent_selection_count-a.recent_selection_count||
+    b.latest_signal_date.localeCompare(a.latest_signal_date)||
+    b.selection_count-a.selection_count||
+    (b.latest_score||0)-(a.latest_score||0)
+  );
+  const stillVisible=candidateStocks.some(x=>x.stock_code===currentCode);
+  if((!currentCode||selectFirst||(!preserveCurrent&&!stillVisible))&&candidateStocks.length){
+    currentCode=candidateStocks[0].stock_code;
+  }
+  renderStocks();
+  if(!candidateStocks.length){
+    currentCode='';
+    disposeChart();
+    $('chartTitle').textContent=`${y}年没有高质量金叉股票`;
+  }
+}
+async function loadUniverse(){
+  try{
+    const u=await fetchJson('/api/universe');
+    $('status').textContent=`● 回放样本 ${u.count} 只`;
+    await loadCandidates(true);
+    await loadMetrics();
+    if(currentCode)await loadChart();
+  }catch(error){
+    $('status').textContent='● 初始化失败';
+    $('chartTitle').textContent='数据加载失败';
+    $('notice').textContent=`初始化失败：${error.message}`;
+  }
+}
+async function loadMetrics(){
+  const token=++metricToken,y=$('year').value;
+  try{
+    const h=await fetchJson(`/api/history?year=${y}&models=${modelsQ()}`);
+    if(token!==metricToken)return;
+    const yearRow = annual => annual?.find(x=>String(x.year)===y);
+    if(isCompare()){
+      const cmp = (field,fn) => selectedModels.map(m=>{
+        const a=yearRow(h.annual_by_model[m]);
+        const v=a?a[field]:null;
+        return `<span class="cmp-row"><span class="dot" style="background:${SOL(m).color}"></span><b>${SOL(m).short}</b>${fn(v)}</span>`;
+      }).join('');
+      $('v1').innerHTML=cmp('count',v=>v==null?'—':v);
+      $('v2').innerHTML=cmp('win_rate',v=>v==null?'—':fmt(v*100,1)+'%');
+      $('v3').innerHTML=cmp('mean_net_return_10d',v=>v==null?'—':rpct(v,2));
+      $('v4').innerHTML=cmp('median_net_return_10d',v=>v==null?'—':rpct(v,2));
+      $('v5').textContent=y==='2014'?'2014（4–12月）':y;
+      $('qualityLegend').innerHTML=selectedModels.map(m=>`<span class="lsw" style="background:${SOL(m).color}"></span>${SOL(m).short}高质量金叉`).join('&nbsp;&nbsp;');
+      $('notice').textContent=`对比模式：${selectedModels.length}个方案并集展示。KPI卡按方案逐列对比${y}年入选/胜率/均值/中位；左栏为并集股票（标注命中方案）；图上半透明叠加，悬停查看各方案命中详情。`;
+    }else{
+      const m=primary();
+      const a=yearRow(h.annual_by_model[m]);
+      $('v1').textContent=a?.count??'—';
+      $('v2').textContent=a?fmt(a.win_rate*100,1)+'%':'—';
+      $('v3').textContent=a?rpct(a.mean_net_return_10d,2):'—';
+      $('v4').textContent=a?rpct(a.median_net_return_10d,2):'—';
+      $('v5').textContent=y==='2014'?'2014（4–12月）':y;
+      const modelName=m==='baseline'?'Baseline v3.5':m==='solution7'?'Solution7 MA3/11形态':m==='solution8'?'Solution8 快速死叉':m==='solution5_top20'?'Solution5 Top20%':m==='solution14'?'Solution14 RS≤0弱股':'Solution5';
+      $('qualityLegend').innerHTML=`<span class="lsw" style="background:${SOL(m).color}"></span>${modelName}高质量金叉`;
+      const coverage=m==='baseline'?'Baseline v3.5逐笔冻结OOF覆盖2019–2026':m==='solution7'?'Solution7研究候选：MA3/MA11斜率、加速度与交叉角度HistGB融合，覆盖2014部分–2026严格走步':m==='solution8'?'Solution8研究候选：预测金叉后1–5个实际交易日内快速死叉风险，并与Solution5历史OOF分数融合':m==='solution14'?'Solution14研究候选：头部模型oof_q_y_head日Top10%叠加HS300相对强度≤0弱股反动量硬过滤，覆盖2019–2026严格OOS':(y==='2014'?'Solution5为2014年4–12月月度走步OOS':'Solution5为严格扩展走步OOS');
+      const breadth=m==='solution5_top20'?'Top20%':'Top10%';
+      $('notice').textContent=m==='solution7'?`${coverage}。全历史检验中Mean、年度稳定性、NAV和回撤变差，仅作研究展示，未替换冻结Solution5。`:m==='solution8'?`${coverage}。快速死叉任务总体OOF AUC为0.6662；融合后Mean、最差年度与回撤改善，但胜率、Median和NAV下降，因此仅作研究展示，未替换冻结Solution5。`:m==='solution14'?`${coverage}。per-event口径全年份mean为正、2026守住+0.90、胜率/均值/中位全维度优于Top10%基线；代价是删约69%事件致NAV复利崩（研究结论，未替换冻结Solution5）。`:`${coverage}，当前每日入选${breadth}。左侧仅显示所选年份的高质量金叉股票。`;
+    }
+  }catch(error){
+    if(token===metricToken)$('notice').textContent=`指标加载失败：${error.message}`;
+  }
+}
+function makeTooltipFormatter(d,qualitiesByDate){
+  return function(params){
+    if(!params||!params.length)return '';
+    const pi=params[0].dataIndex;
+    const p=d.points[pi];
+    if(!p)return '';
+    const lines=[`<b>${p.date}</b>`];
+    const chg=p.open?((p.close/p.open-1)*100):null;
+    lines.push(`开 ${fmt(p.open,2)} 收 ${fmt(p.close,2)} 高 ${fmt(p.high,2)} 低 ${fmt(p.low,2)}`+(chg!=null?` (${chg>=0?'+':''}${chg.toFixed(2)}%)`:''));
+    if(p.volume!=null)lines.push(`成交量 ${Math.round(p.volume).toLocaleString()}`);
+    const q=qualitiesByDate[p.date];
+    if(q){
+      lines.push('<span style="color:#6f7e8c">— 金叉对比 —</span>');
+      for(const m of selectedModels){
+        const s=SOL(m),sq=q[m];
+        if(sq&&sq.high_quality){
+          const net=sq.net_return_10d==null?'—':(sq.net_return_10d>=0?'+':'')+(sq.net_return_10d*100).toFixed(2)+'%';
+          lines.push(`<span style="color:${s.color}">●</span> ${s.short} ✓ 排名${sq.daily_rank}/${sq.daily_count} · 10日净${net}`);
+        }else{
+          lines.push(`<span style="color:${s.color};opacity:.45">●</span> ${s.short} ✗ 未命中`);
+        }
+      }
+    }
+    return lines.join('<br>');
+  };
+}
+async function loadChart(){
+  if(!currentCode)return;
+  const token=++chartToken;
+  if(chartAbort)chartAbort.abort();
+  chartAbort=new AbortController();
+  $('chartTitle').textContent=currentCode+' · 加载中';
+  let d;
+  try{
+    d=await fetchJson(`/api/chart?code=${currentCode}&models=${modelsQ()}`,{signal:chartAbort.signal});
+  }catch(error){
+    if(error.name!=='AbortError')$('chartTitle').textContent=`加载失败：${error.message}`;
+    return;
+  }
+  if(token!==chartToken)return;
+  if(d.error||!Array.isArray(d.points)){
+    disposeChart();
+    $('chartTitle').textContent=d.error||`${currentCode}暂无可用日K数据`;
+    $('selected').textContent='—';
+    return;
+  }
+  const dates=d.points.map(x=>x.date);
+  const target=candidateStocks.find(x=>x.stock_code===currentCode)?.latest_signal_date;
+ const at=target?dates.indexOf(target):dates.length-1;
+ const startValue=Math.max(0,at-65),endValue=Math.min(dates.length-1,at+30);
+ const qualitiesByDate={};
+  for(const s of d.signals){
+    if(s.type==='golden_cross'&&s.qualities)qualitiesByDate[s.date]=s.qualities;
+  }
+  const goldenSignals=d.signals.filter(x=>x.type==='golden_cross');
+  const death=d.signals.filter(x=>x.type==='death_cross').map(x=>[x.date,x.price]);
+  const ordinary=goldenSignals.filter(x=>{
+    const q=qualitiesByDate[x.date];
+    return !q||!selectedModels.some(m=>q[m]&&q[m].high_quality);
+  }).map(x=>[x.date,x.price]);
+  const compare=isCompare();
+  const solSeries=selectedModels.map(m=>{
+    const s=SOL(m);
+    const data=goldenSignals.filter(x=>{
+      const q=qualitiesByDate[x.date];
+      return q&&q[m]&&q[m].high_quality;
+    }).map(x=>[x.date,x.price]);
+    const fill=compare?`rgba(${hexRgb(s.color)},0.50)`:s.color;
+    const border=compare?`rgba(${hexRgb(s.color)},0.95)`:s.color;
+    const series={
+      name:compare?s.short:(m==='baseline'?'Baseline v3.5高质量金叉':m==='solution7'?'Solution7 MA3/11形态金叉':m==='solution8'?'Solution8快速死叉筛选金叉':m==='solution5_top20'?'Solution5 Top20%高质量金叉':m==='solution14'?'Solution14 RS≤0弱股金叉':'Solution5高质量金叉'),
+      type:'scatter',data,symbol:s.shape==='circle'?'circle':'pin',
+      symbolSize:s.shape==='circle'?(compare?16:14):(compare?28:31),
+      itemStyle:{color:fill,borderColor:border,borderWidth:compare?1.2:0},
+      z:10,
+    };
+    if(!compare){
+      series.label={show:true,formatter:s.short,position:s.shape==='circle'?'top':'inside',color:s.shape==='circle'?s.color:'#fff',fontSize:9};
+    }
+    return series;
+  });
+  const c=createChart();
+  c.setOption({
+    animation:false,backgroundColor:'#fff',textStyle:{color:'#33414d'},
+    tooltip:{trigger:'axis',confine:true,formatter:makeTooltipFormatter(d,qualitiesByDate)},
+    legend:{top:5,textStyle:{color:'#46545f'}},
+    grid:[{left:58,right:20,top:42,height:'70%'},{left:58,right:20,top:'82%',height:'11%'}],
+    xAxis:[
+      {type:'category',data:dates,boundaryGap:true,axisLine:{lineStyle:{color:'#9aa7b2'}},axisLabel:{color:'#65737f',hideOverlap:true}},
+      {type:'category',gridIndex:1,data:dates,axisLabel:{show:false},axisLine:{lineStyle:{color:'#9aa7b2'}}}
+    ],
+    yAxis:[
+      {scale:true,splitLine:{lineStyle:{color:'#e7ecf0'}},axisLabel:{color:'#65737f'}},
+      {gridIndex:1,splitNumber:2,splitLine:{lineStyle:{color:'#edf1f4'}},axisLabel:{color:'#65737f'}}
+    ],
+    dataZoom:[
+      {type:'inside',xAxisIndex:[0,1],startValue,endValue},
+      {type:'slider',xAxisIndex:[0,1],bottom:2,height:18,startValue,endValue}
+    ],
+    series:[
+      {name:'K线',type:'candlestick',data:d.points.map(x=>[x.open,x.close,x.low,x.high]),itemStyle:{color:'#e53935',color0:'#16a36a',borderColor:'#e53935',borderColor0:'#16a36a'}},
+      {name:'MA3',type:'line',data:d.points.map(x=>x.ma3),showSymbol:false,lineStyle:{color:'#b7791f',width:1.8}},
+      {name:'MA11',type:'line',data:d.points.map(x=>x.ma11),showSymbol:false,lineStyle:{color:'#3978d6',width:1.8}},
+      {name:'普通金叉',type:'scatter',data:ordinary,symbol:'diamond',symbolSize:8,itemStyle:{color:'#aab5bd'}},
+      ...solSeries,
+      {name:'死叉',type:'scatter',data:death,symbol:'triangle',symbolRotate:180,symbolSize:12,itemStyle:{color:'#e53935'}},
+      {name:'成交量',type:'bar',xAxisIndex:1,yAxisIndex:1,data:d.points.map(x=>x.volume),itemStyle:{color:'#b7c6d1'}}
+    ]
+  },{notMerge:true});
+  const chartModel=compare?`对比 ${selectedModels.map(m=>SOL(m).short).join(' + ')}`:(primary()==='baseline'?'Baseline v3.5 Top10%':primary()==='solution7'?'Solution7 MA3/11形态 Top10%':primary()==='solution8'?'Solution8 快速死叉 Top10%':primary()==='solution5_top20'?'Solution5 Top20%':primary()==='solution14'?'Solution14 RS≤0弱股 Top10%':'Solution5 Top10%');
+  $('chartTitle').textContent=`${currentCode} · ${chartModel}`;
+  const cntBySol={};for(const m of selectedModels)cntBySol[m]=new Set();
+  let consensus=0;
+  for(const s of goldenSignals){
+    const q=qualitiesByDate[s.date];if(!q)continue;
+    let n=0;
+    for(const m of selectedModels){if(q[m]&&q[m].high_quality){cntBySol[m].add(s.date);n++;}}
+    if(n>=2)consensus++;
+  }
+  const totals=selectedModels.map(m=>cntBySol[m].size);
+  const summary=compare
+    ? selectedModels.map((m,i)=>`${SOL(m).short}:${totals[i]}`).join(' ')+(consensus?` · 共识(≥2):${consensus}`:'')
+    : `高质量金叉 ${totals[0]}`;
+  $('selected').textContent=`${d.data_start} 至 ${d.data_end} · ${d.points.length}个交易日 · ${summary}`;
+}
+function buildModelMenu(){
+  $('modelMenu').innerHTML=SOLUTIONS.map(s=>`<label><input type="checkbox" data-model="${s.id}" ${selectedModels.includes(s.id)?'checked':''}><span class="swatch" style="background:${s.color}"></span>${s.label}</label>`).join('');
+  $('modelMenu').querySelectorAll('input[data-model]').forEach(cb=>{
+    cb.onchange=()=>{
+      const id=cb.dataset.model;
+      if(cb.checked){
+        if(!selectedModels.includes(id))selectedModels.push(id);
+      }else{
+        if(selectedModels.length<=1){cb.checked=true;return;}
+        selectedModels=selectedModels.filter(m=>m!==id);
+      }
+      updateModelToggle();
+      loadMetrics();
+      loadCandidates(false,false).then(()=>currentCode&&loadChart());
+    };
+  });
+}
+function updateModelToggle(){
+  const label=$('modelLabel'),dot=$('modelToggle').querySelector('.dd-dot');
+  if(isCompare()){
+    label.textContent=`对比 ${selectedModels.length}方案`;
+    dot.style.background='linear-gradient(135deg,'+selectedModels.map(m=>SOL(m).color).join(',')+')';
+  }else{
+    label.textContent=SOL(primary()).label;
+    dot.style.background=SOL(primary()).color;
+  }
+}
+$('modelToggle').addEventListener('click',e=>{e.stopPropagation();$('modelMenu').classList.toggle('open');});
+$('modelMenu').addEventListener('click',e=>e.stopPropagation());
+document.addEventListener('click',()=>$('modelMenu').classList.remove('open'));
+$('year').onchange=()=>{
+  loadMetrics();
+  loadCandidates(true).then(()=>currentCode&&loadChart());
+};
+$('stockLimit').onchange=renderStocks;
+window.onresize=()=>chart&&chart.resize();
+buildModelMenu();
+updateModelToggle();
+loadUniverse();
+</script></body></html>
